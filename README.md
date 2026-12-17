@@ -28,7 +28,7 @@ You do not need to install Python packages manually. The launcher creates a priv
 If Git is installed, open PowerShell in the folder where you want to keep the application and paste this **single line**:
 
 ```powershell
-git clone https://github.com/adiatmad/dronetm-progress-mosaic.git; if ($LASTEXITCODE -eq 0) { $repo = Join-Path (Get-Location) 'dronetm-progress-mosaic'; $launcher = Join-Path $repo 'launch_latest.vbs'; $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'DroneTM Progress Mosaic.lnk')); $shortcut.TargetPath = (Join-Path $env:WINDIR 'System32\\wscript.exe'); $shortcut.Arguments = "`"$launcher`""; $shortcut.WorkingDirectory = $repo; $shortcut.Save(); Start-Process $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $shortcut.WorkingDirectory }
+git clone https://github.com/adiatmad/dronetm-progress-mosaic.git; if ($LASTEXITCODE -eq 0) { $repo = Join-Path (Get-Location) 'dronetm-progress-mosaic'; $launcher = Join-Path $repo 'launch_latest.vbs'; $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'DroneTM Progress Mosaic.lnk')); $shortcut.TargetPath = (Join-Path $env:WINDIR 'System32\wscript.exe'); $shortcut.Arguments = "`"$launcher`""; $shortcut.WorkingDirectory = $repo; $shortcut.Save(); Start-Process $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $shortcut.WorkingDirectory }
 ```
 
 This command clones the repository, creates a Desktop shortcut named **DroneTM Progress Mosaic**, and starts the app. You can clone it into any folder. The shortcut stores the clone's location.
@@ -63,7 +63,7 @@ The launcher opens a visible PowerShell window and:
 
 The GUI runs directly on Windows. It does not start a localhost server or open a browser tab.
 
-The updater keeps previous releases under `.installations\\` and uses an atomic launcher-state file to select the active version. It preserves your root `data\\` folder, source orthophotos, and local configuration. If a staged update fails, the previous active version remains selected.
+The updater keeps previous releases under `.installations\` and uses an atomic launcher-state file to select the active version. It preserves your root `data\` folder, source orthophotos, and local configuration. If a staged update fails, the previous active version remains selected.
 
 **Important:** The launcher needs internet access on every start because it checks GitHub before opening the GUI. It requires the Windows Python Launcher and Python 3.11 or 3.12; it does not install Python, require administrator privileges, or modify the system PATH.
 
@@ -80,7 +80,7 @@ Your downloaded orthophotos and outputs are stored locally under `data/project_<
 
 ### Optional: legacy Streamlit interface
 
-The recommended launcher above opens the native Windows GUI. If you specifically need the older browser-based interface, double-click `run_windows.bat`. It creates or reuses a root `.venv\\` environment and starts Streamlit in your browser. This legacy path is separate from the recommended native GUI launcher.
+The recommended launcher above opens the native Windows GUI. If you specifically need the older browser-based interface, double-click `run_windows.bat`. It creates or reuses a root `.venv\` environment and starts Streamlit in your browser. This legacy path is separate from the recommended native GUI launcher.
 
 ### Alternative: single-file desktop executable (experimental)
 
@@ -119,7 +119,13 @@ The script does not download task imagery, alter source orthophotos, or upload t
 - Test the COG launcher with a small disposable folder of test rasters before using the full project. Verify COG validation, output metadata, and backup/rollback behavior.
 - Re-run each launcher to confirm the no-update path works. No OAM upload should occur.
 
-## Native GUI and large-mosaic memory behavior\n\nThe recommended `launch_latest.vbs` path starts a Tkinter Windows desktop window directly. It does not create a localhost server or consume a browser tab. The existing Streamlit `app.py` remains available as a legacy fallback. Its mosaic output section now shows the local file path and opens the project folder instead of passing the full GeoTIFF into a download widget; this avoids the reported `MemoryError` caused by reading the entire large mosaic into application memory.\n\nFor a separate command-line-style COG rebuild, double-click `rebuild_cog.bat`. It runs the OSGeo4W/GDAL workflow on the existing local orthophotos.\n\n## API settings
+## Native GUI and large-mosaic memory behavior
+
+The recommended `launch_latest.vbs` path starts a Tkinter Windows desktop window directly. It does not create a localhost server or consume a browser tab. The existing Streamlit `app.py` remains available as a legacy fallback. Its mosaic output section now shows the local file path and opens the project folder instead of passing the full GeoTIFF into a download widget; this avoids the reported `MemoryError` caused by reading the entire large mosaic into application memory.
+
+For a separate command-line-style COG rebuild, double-click `rebuild_cog.bat`. It runs the OSGeo4W/GDAL workflow on the existing local orthophotos.
+
+## API settings
 
 Defaults are based on the currently documented DroneTM-style routes, but deployments can differ. Check the API docs for your instance if requests return 404 or 401.
 
