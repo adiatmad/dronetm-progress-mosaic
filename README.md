@@ -12,38 +12,87 @@ A local-first tool for turning completed DroneTM task orthophotos into a project
 - Shows a preview and exports a CSV task/download report.
 - Keeps the download cache so a rerun does not need to download files that are already valid.
 
-## Quick start (Windows)
+## Install and launch (Windows GUI)
 
-### Single-file desktop build (experimental)
+### Requirements
+
+- Windows 10 or 11 (64-bit).
+- An internet connection each time you launch the app. The launcher checks GitHub for updates before starting.
+- **64-bit Python 3.11 or 3.12**, with the Windows Python Launcher (`py`) available. Install it from [python.org](https://www.python.org/downloads/windows/).
+- A writable folder for the repository and enough free disk space for the Python environment and downloaded orthophotos.
+
+You do not need to install Python packages manually. The launcher creates a private virtual environment and installs the application dependencies for you. It does not install Python itself.
+
+### First-time installation (recommended: clone + Desktop shortcut)
+
+If Git is installed, open PowerShell in the folder where you want to keep the application and paste this **single line**:
+
+```powershell
+git clone https://github.com/adiatmad/dronetm-progress-mosaic.git; if ($LASTEXITCODE -eq 0) { $repo = Join-Path (Get-Location) 'dronetm-progress-mosaic'; $launcher = Join-Path $repo 'launch_latest.vbs'; $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'DroneTM Progress Mosaic.lnk')); $shortcut.TargetPath = (Join-Path $env:WINDIR 'System32\\wscript.exe'); $shortcut.Arguments = "`"$launcher`""; $shortcut.WorkingDirectory = $repo; $shortcut.Save(); Start-Process $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $shortcut.WorkingDirectory }
+```
+
+This command clones the repository, creates a Desktop shortcut named **DroneTM Progress Mosaic**, and starts the app. You can clone it into any folder. The shortcut stores the clone's location.
+
+### Open it next time
+
+Double-click **DroneTM Progress Mosaic** on your Desktop. The launcher checks for the latest `main` commit, installs a new version when needed, and opens the native Windows GUI.
+
+Keep the cloned repository folder in its original location. If you move or rename it, recreate the Desktop shortcut.
+
+### Alternative: install from ZIP
+
+If you do not use Git:
+
+1. Open this repository on GitHub.
+2. Select **Code → Download ZIP**.
+3. Extract the ZIP into a permanent folder.
+4. Double-click `launch_latest.vbs` inside the extracted folder.
+
+The same launcher setup and automatic update process applies. You do not need Git to run the app or receive updates.
+
+### What the first launch does
+
+The launcher opens a visible PowerShell window and:
+
+1. Checks the latest commit on GitHub.
+2. Downloads the source archive for that exact commit.
+3. Creates a new staging folder and a private Python environment.
+4. Installs the required packages and checks that the application modules can load.
+5. Activates the new version only after setup succeeds.
+6. Starts the native Tkinter desktop GUI.
+
+The GUI runs directly on Windows. It does not start a localhost server or open a browser tab.
+
+The updater keeps previous releases under `.installations\\` and uses an atomic launcher-state file to select the active version. It preserves your root `data\\` folder, source orthophotos, and local configuration. If a staged update fails, the previous active version remains selected.
+
+**Important:** The launcher needs internet access on every start because it checks GitHub before opening the GUI. It requires the Windows Python Launcher and Python 3.11 or 3.12; it does not install Python, require administrator privileges, or modify the system PATH.
+
+### Run your first mosaic
+
+1. Paste the DroneTM project page URL (for example, `https://drone.hotosm.org/projects/duut-tasi-50m-metinaro`).
+2. Keep the default API base URL: `https://api.drone.hotosm.org`. Change it only if your DroneTM deployment uses another API host.
+3. Enter a bearer token only if your deployment requires one.
+4. Click **Load tasks** and review the task list.
+5. Select the tasks you want, then click **Download selected**.
+6. Click **Build mosaic** to create the GeoTIFF mosaic, preview, and task report.
+
+Your downloaded orthophotos and outputs are stored locally under `data/project_<PROJECT_ID>/`. A valid cached orthophoto is reused on later runs.
+
+### Optional: legacy Streamlit interface
+
+The recommended launcher above opens the native Windows GUI. If you specifically need the older browser-based interface, double-click `run_windows.bat`. It creates or reuses a root `.venv\\` environment and starts Streamlit in your browser. This legacy path is separate from the recommended native GUI launcher.
+
+### Alternative: single-file desktop executable (experimental)
 
 The `Windows desktop executable` GitHub Actions workflow builds `DroneTM-Progress-Mosaic.exe` on a Windows runner. To request a build, open **Actions → Windows desktop executable → Run workflow** in GitHub. Download the `DroneTM-Progress-Mosaic-Windows-x64` artifact from that run. A `v*` tag also attaches the executable to a GitHub Release.
 
 This packaging path remains **experimental until a Windows build completes and the executable is smoke-tested**. The workflow runs unit tests, verifies bundled dependency imports, and checks that the executable entry point targets the native Tkinter GUI rather than a localhost browser server. CI does not interact with the GUI or prove it can connect to your DroneTM account or download a real orthophoto. The first real-project run remains an acceptance check.
 
-### Source-run fallback
-
-1. Install **Python 3.11 or 3.12 (64-bit)** from [python.org](https://www.python.org/downloads/windows/). During setup, enable **Add Python to PATH**.
-2. Download this repository: click **Code → Download ZIP**, then extract it.
-3. Double-click `run_windows.bat`. The first run creates a virtual environment and installs dependencies.
-4. The legacy Streamlit interface opens in your browser. For the recommended native GUI, double-click `launch_latest.vbs` instead; it updates the source safely and launches `gui_app.py` without localhost.
-5. Paste the DroneTM project page link (for example, `https://drone.hotosm.org/projects/duut-tasi-50m-metinaro`). Paste a DroneTM bearer token if your deployment requires one. The app resolves the public project slug to the internal UUID needed by the orthophoto export API. Keep the default API base URL (`https://api.drone.hotosm.org`); the project page itself is hosted on `drone.hotosm.org`.
-6. Click **Load tasks**, review the task list and statuses, then click **Download selected orthophotos**.
-7. Click **Build mosaic**. Download the GeoTIFF, preview PNG, and task report from the app.
-
-You can also start it manually:
-
-```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\python.exe -m pip install --upgrade pip
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m streamlit run app.py
-```
-
 ## One-click local workflows (Windows)
 
 After extracting the repository into your local project folder, you can use these two separate launchers:
 
-- **`launch_latest.vbs`** — double-click to check GitHub's latest `main` commit, update the application files when the commit changes, install/update dependencies only when required, then start the local Streamlit app. It uses the full Windows PowerShell path, so PowerShell does not need to be on PATH.
+- **`launch_latest.vbs`** — double-click to check GitHub's latest `main` commit, stage and activate a new release when the commit changes, then start the native Tkinter Windows GUI. It uses the full Windows PowerShell path, so PowerShell does not need to be on PATH.
 - **`rebuild_cog.bat`** — double-click to rebuild `mosaic.vrt` and a physical `mosaic.tif` Cloud Optimized GeoTIFF from existing local `task_*.tif` files. It uses the project's default `data/project_duut-tasi-50m-metinaro/orthophotos` folder; if that folder is missing, it asks you for the source folder.
 
 ### Updater safety
