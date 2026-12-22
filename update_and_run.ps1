@@ -4,7 +4,8 @@ param(
     [string]$TestCandidatePath,
     [string]$TestCommitSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     [switch]$TestFailDependencyInstall,
-    [switch]$TestFailAfterSwap
+    [switch]$TestFailAfterSwap,
+    [switch]$TestOffline
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -14,13 +15,14 @@ if ($TestMode -and (-not $TestRoot -or -not $TestCandidatePath)) { throw "TestMo
 
 $InstallationsRoot = Join-Path $Root ".installations"
 $StatePath = Join-Path $Root ".launcher-state.json"
-$Required = @("app.py", "gui_app.py", "mosaic_core.py", "requirements.txt", "run_windows.bat")
+$Required = @("gui_app.py", "mosaic_core.py", "requirements.txt")
 $PreserveDirs = @("data", ".git", ".venv", ".streamlit", "__pycache__", ".pytest_cache", ".installations")
 $PreserveFiles = @(".env", ".env.local", ".launcher-state.json", "current-install.txt", "secrets.toml", "*.tif", "*.tiff", "*.png")
 $TempRoot = Join-Path ([IO.Path]::GetTempPath()) ("dronetm-update-" + [guid]::NewGuid().ToString("N"))
 $StageRoot = Join-Path $InstallationsRoot ("staging-" + [guid]::NewGuid().ToString("N"))
 $NewRelease = $null
 $PointerSwitched = $false
+$GuiStarted = $false
 $OldStateExists = Test-Path -LiteralPath $StatePath
 $OldStateContent = if ($OldStateExists) { Get-Content -LiteralPath $StatePath -Raw } else { $null }
 $OldState = $null
@@ -64,6 +66,21 @@ function Invoke-DependencyInstall {
     try { Invoke-Checked -File $venvPython -Arguments @("-c", "import numpy, rasterio, requests; import mosaic_core; import gui_app") }
     finally { Pop-Location }
 }
+function Get-ActiveRelease {
+    # Returns the installed release that can be started, or nothing.
+    if (-not $OldState -or [string]$OldState.install_dir -notmatch '^release-[A-Za-z0-9-]+$') { return $null }
+    $release = Join-Path $InstallationsRoot ([string]$OldState.install_dir)
+    if (Test-Path -LiteralPath (Join-Path $release ".venv\Scripts\python.exe") -PathType Leaf) { return $release }
+    return $null
+}
+function Start-Gui {
+    param([string]$Release)
+    $script:GuiStarted = $true
+    if ($TestMode) { Write-Host "TEST: would start $Release"; return }
+    Push-Location $Root
+    try { & (Join-Path $Release ".venv\Scripts\python.exe") (Join-Path $Release "gui_app.py") } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw "GUI exited with code $LASTEXITCODE." }
+}
 function Set-StateAtomically {
     param([string]$Commit, [string]$InstallDirectory)
     $tempState = Join-Path $Root (".launcher-state-" + [guid]::NewGuid().ToString("N") + ".tmp")
@@ -96,6 +113,7 @@ try {
     New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
 
     $sourceRoot = $null
+    if ($TestOffline) { throw "Injected offline start." }
     if ($TestMode) {
         if ($TestCommitSha -notmatch '^[0-9a-f]{40}$') { throw "Test commit SHA must be exactly 40 lowercase hexadecimal characters." }
         $latestSha = $TestCommitSha
@@ -103,19 +121,14 @@ try {
     } else {
         $headers = @{ "User-Agent" = "dronetm-progress-mosaic-local-launcher"; "Accept" = "application/vnd.github+json" }
         Write-Host "Checking the latest GitHub commit..."
-        $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -Headers $headers -TimeoutSec 30
+        $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -Headers $headers -TimeoutSec 10
         $latestSha = [string]$commit.sha
         if ($latestSha -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned an invalid commit SHA; refusing to update." }
         if ($OldState -and $OldState.install_dir -match '^release-' -and ([string]$OldState.commit -eq $latestSha)) {
-            $releaseName = [string]$OldState.install_dir
-            if ($releaseName -notmatch '^(release|previous-legacy)-[A-Za-z0-9-]+$') { throw "Current install pointer is invalid; refusing to launch an unexpected path." }
-            $activeRelease = Join-Path $InstallationsRoot $releaseName
-            $activePython = Join-Path $activeRelease ".venv\Scripts\python.exe"
-            if (-not (Test-Path -LiteralPath $activePython)) { throw "Current release is missing its virtual environment; active files were not modified." }
+            $activeRelease = Get-ActiveRelease
+            if (-not $activeRelease) { throw "Current release is missing its virtual environment; active files were not modified." }
             Write-Host "Already at commit $latestSha. Launching verified local GUI."
-            Push-Location $Root
-            try { & $activePython (Join-Path $activeRelease "gui_app.py") } finally { Pop-Location }
-            if ($LASTEXITCODE -ne 0) { throw "GUI exited with code $LASTEXITCODE." }
+            Start-Gui -Release $activeRelease
             exit 0
         }
         Write-Host "Downloading archive pinned to commit $latestSha..."
@@ -177,11 +190,8 @@ try {
     Write-Host "Local data/ and source orthophotos remain in the project root. No OpenAerialMap upload or publication is performed."
     if ($TestMode) { exit 0 }
 
-    $activePython = Join-Path $NewRelease ".venv\Scripts\python.exe"
-    if (-not (Test-Path -LiteralPath $activePython)) { throw "Activated release is missing its staged Python environment." }
-    Push-Location $Root
-    try { & $activePython (Join-Path $NewRelease "gui_app.py") } finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { throw "GUI exited with code $LASTEXITCODE." }
+    if (-not (Test-Path -LiteralPath (Join-Path $NewRelease ".venv\Scripts\python.exe"))) { throw "Activated release is missing its staged Python environment." }
+    Start-Gui -Release $NewRelease
 } catch {
     Write-Host ""
     Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red
@@ -192,6 +202,12 @@ try {
     } else { Write-Host "Active installation pointer was never changed; the previous install remains active." }
     if ($NewRelease -and (Test-Path -LiteralPath $NewRelease)) { Write-Host "Candidate release retained for inspection: $NewRelease" }
     if (Test-Path -LiteralPath $StageRoot) { Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue }
+    $activeRelease = Get-ActiveRelease
+    if ($activeRelease -and -not $PointerSwitched -and -not $GuiStarted) {
+        Write-Host "Could not check for or install an update (no internet?). Starting the version already on this computer." -ForegroundColor Yellow
+        try { Start-Gui -Release $activeRelease; exit 0 }
+        catch { Write-Host ("ERROR: " + $_.Exception.Message) -ForegroundColor Red }
+    }
     if (-not $TestMode) { Write-Host "Press Enter to close."; [void](Read-Host) }
     exit 1
 } finally {

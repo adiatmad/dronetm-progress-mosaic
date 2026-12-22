@@ -4,20 +4,19 @@ A local-first tool for turning completed DroneTM task orthophotos into a project
 
 ## What it does
 
-- Connects to a DroneTM API endpoint you configure.
-- Finds task records and lets you select which states count as completed.
-- Downloads task orthophotos with retries and resumable local caching.
-- Validates downloaded rasters before keeping them.
-- Merges compatible GeoTIFFs into a georeferenced mosaic, handling different source CRSs by warping to a common CRS.
-- Shows a preview and exports a CSV task/download report.
-- Keeps the download cache so a rerun does not need to download files that are already valid.
+- Opens a DroneTM project from its page link and lists its tasks by number.
+- Downloads several task orthophotos at once, and never downloads a valid saved file again unless you ask.
+- Checks every file, including for downloads that were cut off.
+- Builds one Cloud Optimized GeoTIFF (COG) with transparent edges from orthophotos in any mix of coordinate systems, resolutions, and with or without transparency.
+- Shows a preview and saves a CSV report of every task.
+- Works offline with orthophotos that are already saved.
 
 ## Install and launch (Windows GUI)
 
 ### Requirements
 
 - Windows 10 or 11 (64-bit).
-- An internet connection each time you launch the app. The launcher checks GitHub for updates before starting.
+- An internet connection for the first start and for downloads. Later starts work offline.
 - **64-bit Python 3.11 or 3.12**, with the Windows Python Launcher (`py`) available. Install it from [python.org](https://www.python.org/downloads/windows/).
 - A writable folder for the repository and enough free disk space for the Python environment and downloaded orthophotos.
 
@@ -36,6 +35,10 @@ This command clones the repository, creates a Desktop shortcut named **DroneTM P
 ### Open it next time
 
 Double-click **DroneTM Progress Mosaic** on your Desktop. The launcher checks for the latest `main` commit, installs a new version when needed, and opens the native Windows GUI.
+
+Without internet, or if an update fails, the launcher starts the version already on the computer.
+
+**Installed before December 2026?** The launcher files themselves are never updated automatically. To get offline start, download the repository again (or run `git pull` in the cloned folder) once. Your `data` folder is not affected.
 
 Keep the cloned repository folder in its original location. If you move or rename it, recreate the Desktop shortcut.
 
@@ -65,22 +68,23 @@ The GUI runs directly on Windows. It does not start a localhost server or open a
 
 The updater keeps previous releases under `.installations\` and uses an atomic launcher-state file to select the active version. It preserves your root `data\` folder, source orthophotos, and local configuration. If a staged update fails, the previous active version remains selected.
 
-**Important:** The launcher needs internet access on every start because it checks GitHub before opening the GUI. It requires the Windows Python Launcher and Python 3.11 or 3.12; it does not install Python, require administrator privileges, or modify the system PATH.
+**Important:** The launcher requires the Windows Python Launcher and Python 3.11 or 3.12; it does not require administrator privileges, or modify the system PATH.
 
 ### Run your first mosaic
 
-1. Paste the DroneTM project page URL (for example, `https://drone.hotosm.org/projects/duut-tasi-50m-metinaro`).
-2. Keep the default API base URL: `https://api.drone.hotosm.org`. Change it only if your DroneTM deployment uses another API host.
-3. Enter a bearer token only if your deployment requires one.
-4. Click **Load tasks** and review the task list.
-5. Select the tasks you want, then click **Download selected**.
-6. Click **Build mosaic** to create the GeoTIFF mosaic, preview, and task report.
+1. Paste the DroneTM project page link (for example, `https://drone.hotosm.org/projects/duut-tasi-50m-metinaro`) and press **Load tasks**. Finished tasks are ticked for you.
+2. Press **Download**. If a task fails, the reason appears in its row; the others continue.
+3. Press **Build**. Only ticked tasks that are saved on this computer are used.
 
-Your downloaded orthophotos and outputs are stored locally under `data/project_<PROJECT_ID>/`. A valid cached orthophoto is reused on later runs.
+The highlighted button is always the next step. **Cancel** stops the current step and keeps finished downloads. The API address, access token and waiting time are under **Show advanced settings**; the token is never saved.
 
-### Optional: legacy Streamlit interface
+If a task was flown or processed again, tick it, select **Download again, even if already saved**, and download. DroneTM does not announce new versions, so the app cannot detect this itself. The saved copy is replaced only after the new one is checked.
 
-The recommended launcher above opens the native Windows GUI. If you specifically need the older browser-based interface, double-click `run_windows.bat`. It creates or reuses a root `.venv\` environment and starts Streamlit in your browser. This legacy path is separate from the recommended native GUI launcher.
+Everything is stored under `data/project_<PROJECT_ID>/`.
+
+### The former browser version
+
+The Streamlit browser version was removed. `run_windows.bat` now opens the Windows app. `app.py` and `run_windows.bat` must stay in the repository: launchers installed earlier refuse updates without them.
 
 ### Alternative: single-file desktop executable (experimental)
 
@@ -93,13 +97,13 @@ This packaging path remains **experimental until a Windows build completes and t
 After extracting the repository into your local project folder, you can use these two separate launchers:
 
 - **`launch_latest.vbs`** — double-click to check GitHub's latest `main` commit, stage and activate a new release when the commit changes, then start the native Tkinter Windows GUI. It uses the full Windows PowerShell path, so PowerShell does not need to be on PATH.
-- **`rebuild_cog.bat`** — double-click to rebuild `mosaic.vrt` and a physical `mosaic.tif` Cloud Optimized GeoTIFF from existing local `task_*.tif` files. It uses the project's default `data/project_duut-tasi-50m-metinaro/orthophotos` folder; if that folder is missing, it asks you for the source folder.
+- **`rebuild_cog.bat`** — double-click to rebuild `mosaic.vrt` and a physical `mosaic.tif` Cloud Optimized GeoTIFF from existing local `task_*.tif` files. The Windows app already writes a COG, so you only need this for a GDAL-built VRT. With several projects on the computer, it asks which one to use.
 
 ### Updater safety
 
-The updater resolves the current `main` commit through GitHub's commits API and downloads `zipball/<exact-40-character-SHA>`. It mirrors the archive into a **new staging directory** with `robocopy /MIR`, excluding `data/`, `.git/`, `.venv/`, `.streamlit/`, local configuration and raster outputs. It installs dependencies and runs an import smoke test in staging before creating a timestamped sibling release under `.installations/`. The active release is selected by an atomically replaced `.launcher-state.json` pointer; prior release folders are retained. A dependency failure leaves the old pointer untouched, while a post-switch failure atomically restores the old pointer rather than copying source files back over a live install. Local `data/`, source orthophotos and the root environment are not overwritten. The first launch needs internet access and supported 64-bit Python 3.11 or 3.12.
+The updater resolves the current `main` commit through GitHub's commits API and downloads `zipball/<exact-40-character-SHA>`. It mirrors the archive into a **new staging directory** with `robocopy /MIR`, excluding `data/`, `.git/`, `.venv/`, `.streamlit/`, local configuration and raster outputs. It installs dependencies and runs an import smoke test in staging before creating a timestamped sibling release under `.installations/`. The active release is selected by an atomically replaced `.launcher-state.json` pointer; prior release folders are retained. A dependency failure leaves the old pointer untouched, while a post-switch failure atomically restores the old pointer rather than copying source files back over a live install. Local `data/`, source orthophotos and the root environment are not overwritten. If GitHub cannot be reached or the update fails before activation, the active release is started. The first launch needs internet access and supported 64-bit Python 3.11 or 3.12.
 
-GitHub Actions includes a Windows fault-injection test that deliberately fails the staged dependency step and a second test that fails immediately after pointer activation. Both must prove that the prior release remains selected and the local data sentinel survives.
+GitHub Actions includes a Windows fault-injection test that deliberately fails the staged dependency step and a second test that fails immediately after pointer activation. Both must prove that the prior release remains selected and the local data sentinel survives. A third checks that the installed release starts offline.
 
 ### COG rebuild behavior
 
@@ -119,11 +123,13 @@ The script does not download task imagery, alter source orthophotos, or upload t
 - Test the COG launcher with a small disposable folder of test rasters before using the full project. Verify COG validation, output metadata, and backup/rollback behavior.
 - Re-run each launcher to confirm the no-update path works. No OAM upload should occur.
 
-## Native GUI and large-mosaic memory behavior
+## Mosaic behavior
 
-The recommended `launch_latest.vbs` path starts a Tkinter Windows desktop window directly. It does not create a localhost server or consume a browser tab. The existing Streamlit `app.py` remains available as a legacy fallback. Its mosaic output section now shows the local file path and opens the project folder instead of passing the full GeoTIFF into a download widget; this avoids the reported `MemoryError` caused by reading the entire large mosaic into application memory.
-
-For a separate command-line-style COG rebuild, double-click `rebuild_cog.bat`. It runs the OSGeo4W/GDAL workflow on the existing local orthophotos.
+- Where tasks overlap, the task with the lower number is on top. Whole pixels are used, so colours never mix. There is no blending, so seams can be visible.
+- The pixel size is the average of the source orthophotos. The coordinate system is the one most of them use.
+- The mosaic is written in blocks, so its size does not depend on memory. Building needs free disk space of about 2.5 times the source files; the app checks this first.
+- Damaged files are left out and reported.
+- If `mosaic.tif` is open in QGIS, the new mosaic is saved beside it with the date in its name.
 
 ## API settings
 
@@ -133,7 +139,7 @@ Defaults are based on the currently documented DroneTM-style routes, but deploym
 - Task-state path template: `/tasks/states/{project_id}`
 - Per-task orthophoto path template: `/projects/odm/export/{project_id}/{task_id}/orthophoto/`
 
-The app lets you change both templates. The base URL must point to the API server, not the frontend; for HOT’s public instance use `https://api.drone.hotosm.org`, without the route suffix. A bearer token is sent only to the DroneTM host you configure. Project UUID resolution uses the project detail endpoint, which accepts the project slug on the current HOT DroneTM API. Do not paste credentials into public issues or screenshots.
+The base URL must point to the API server, not the frontend; for HOT’s public instance use `https://api.drone.hotosm.org`, without the route suffix. A bearer token is sent only to the DroneTM host you configure. Project UUID resolution uses the project detail endpoint, which accepts the project slug on the current HOT DroneTM API. Do not paste credentials into public issues or screenshots.
 
 The task parser accepts common list/dictionary response shapes. If your deployment returns an unusual schema, download the API response from your browser/API docs and open an issue with a **redacted** sample (remove tokens, private URLs, and personal data).
 
@@ -142,11 +148,12 @@ The task parser accepts common list/dictionary response shapes. If your deployme
 Files are saved under `data/project_<PROJECT_ID>/`:
 
 - `orthophotos/`: validated per-task GeoTIFFs
-- `mosaic.tif`: generated mosaic
+- `mosaic.tif`: generated mosaic (COG)
+- `tasks.json`: the last task list, used offline
 - `preview.png`: quicklook image
-- `task_report.csv`: status, result (`DOWNLOADED`, `REUSED`, or `FAILED`), download outcome, and file path for each task
+- `task_report.csv`: task number, status, result (`DOWNLOADED`, `REUSED`, `FAILED` or `NOT_DOWNLOADED`), reason, file path, and whether it is in the mosaic
 
-**Safe to rerun:** every run refreshes DroneTM's task list. A valid cached GeoTIFF is reused without a network download; failed or invalid files are retried on the next run, and newly processed tasks are picked up automatically. The report is a current-run snapshot, not a historical log. A failed download stays visible as `FAILED`; it is not permanently skipped or treated as a valid image. A retry can only succeed once DroneTM actually serves a valid orthophoto. Delete that project's folder only if you intentionally want to clear its local cache and generated outputs. Large orthophotos can require substantial free disk space and memory; build the mosaic after enough source files have downloaded.
+**Safe to rerun:** every run refreshes DroneTM's task list. A valid cached GeoTIFF is reused without a network download; failed or invalid files are retried on the next run, and newly processed tasks are picked up automatically. A failed download stays visible as `FAILED`; it is not permanently skipped or treated as a valid image. A retry can only succeed once DroneTM actually serves a valid orthophoto. Delete that project's folder only if you intentionally want to clear its local cache and generated outputs. Large orthophotos can require substantial free disk space and memory; build the mosaic after enough source files have downloaded.
 
 ## Limitations (important)
 
