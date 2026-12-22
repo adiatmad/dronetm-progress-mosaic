@@ -16,11 +16,9 @@ try {
     New-Item -ItemType Directory -Path $candidate -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $root "data") -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $oldRelease "active.txt") -Value "old-release"
-    Set-Content -LiteralPath (Join-Path $candidate "app.py") -Value "candidate"
     Set-Content -LiteralPath (Join-Path $candidate "gui_app.py") -Value "candidate"
     Set-Content -LiteralPath (Join-Path $candidate "mosaic_core.py") -Value "candidate"
     Set-Content -LiteralPath (Join-Path $candidate "requirements.txt") -Value "test"
-    Set-Content -LiteralPath (Join-Path $candidate "run_windows.bat") -Value "test"
     Set-Content -LiteralPath (Join-Path $root "data\keep.txt") -Value "must-survive"
     @{ commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; install_dir = $oldReleaseName } | ConvertTo-Json | Set-Content -LiteralPath $statePath
 
@@ -42,6 +40,13 @@ try {
     Assert ($afterPostSwapFailure.install_dir -eq $oldReleaseName) "Post-swap failure did not restore the prior install pointer."
     Assert ((Get-Content -LiteralPath (Join-Path $oldRelease "active.txt") -Raw).Trim() -eq "old-release") "Previous install content changed after pointer rollback."
     Assert ((Get-Content -LiteralPath (Join-Path $root "data\keep.txt") -Raw).Trim() -eq "must-survive") "Local data did not survive rollback."
+    # Without internet, the installed release must still start and nothing may change.
+    New-Item -ItemType File -Path (Join-Path $oldRelease ".venv\Scripts\python.exe") -Force | Out-Null
+    $offlineOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $updater -TestMode -TestRoot $root -TestCandidatePath $candidate -TestOffline 2>&1
+    Assert ($LASTEXITCODE -eq 0) ("Offline start failed: " + ($offlineOutput -join "`n"))
+    Assert ((($offlineOutput -join "") -replace "\s", "") -match [regex]::Escape($oldReleaseName)) "Offline start did not use the installed release."
+    Assert ((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).install_dir -eq $oldReleaseName) "Offline start changed the active install pointer."
+
     # Exercise the successful first-migration path in a fresh synthetic install root.
     $freshRoot = Join-Path $temp "fresh-install-root"
     New-Item -ItemType Directory -Path (Join-Path $freshRoot "data") -Force | Out-Null

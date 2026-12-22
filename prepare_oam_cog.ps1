@@ -3,14 +3,23 @@ $ProgressPreference = "SilentlyContinue"
 
 # Prepare one lower-resolution COG for manual OAM upload. Never publish automatically.
 $Root = [IO.Path]::GetFullPath($PSScriptRoot)
-$InputRaster = Join-Path $Root "data\project_duut-tasi-50m-metinaro\mosaic.tif"
-$OutputRaster = Join-Path $Root "data\project_duut-tasi-50m-metinaro\mosaic_oam.tif"
+# With several projects on this computer, ask; never guess which one to use.
+$Projects = @(Get-ChildItem -LiteralPath (Join-Path $Root "data") -Directory -Filter "project_*" -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "mosaic.tif") })
+$Choice = 1
+if ($Projects.Count -gt 1) {
+    for ($i = 0; $i -lt $Projects.Count; $i++) { Write-Host ("{0}. {1}" -f ($i + 1), $Projects[$i].Name) }
+    $Answer = Read-Host "Type the number of the project to use"
+    if (-not [int]::TryParse($Answer, [ref]$Choice) -or $Choice -lt 1 -or $Choice -gt $Projects.Count) { throw "'$Answer' is not a project number. Nothing was changed." }
+}
 $UploaderUrl = "https://upload.imagery.hotosm.org/"
 $ReportedOamLimitBytes = 93 * 1e9
 $SafetyLimitBytes = 70 * 1e9
 $ScalePercent = 80
 
-if (-not (Test-Path -LiteralPath $InputRaster -PathType Leaf)) {
+if ($Projects.Count -gt 0) {
+    $InputRaster = Join-Path $Projects[$Choice - 1].FullName "mosaic.tif"
+} else {
     $InputRaster = Read-Host "Paste the full path to the existing source mosaic.tif"
 }
 if (-not (Test-Path -LiteralPath $InputRaster -PathType Leaf)) {

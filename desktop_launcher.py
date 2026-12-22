@@ -13,7 +13,6 @@ def main() -> None:
 
     if "--self-test" in sys.argv:
         import numpy
-        import pandas
         import rasterio
         import requests
         import gui_app
@@ -22,7 +21,6 @@ def main() -> None:
             "Native GUI imports OK:",
             "rasterio", rasterio.__version__,
             "numpy", numpy.__version__,
-            "pandas", pandas.__version__,
             "requests", requests.__version__,
             "GUI", gui_app.__file__,
             "core", mosaic_core.__file__,

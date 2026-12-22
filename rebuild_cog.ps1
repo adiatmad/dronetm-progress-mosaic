@@ -1,10 +1,18 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Root = [IO.Path]::GetFullPath($PSScriptRoot)
-$DefaultOrthophotos = Join-Path $Root "data\project_duut-tasi-50m-metinaro\orthophotos"
-$OrthophotosPath = $DefaultOrthophotos
-if (-not (Test-Path -LiteralPath $OrthophotosPath -PathType Container)) {
-    Write-Host "Default orthophotos folder was not found: $DefaultOrthophotos"
+# With several projects on this computer, ask; never guess which one to use.
+$Projects = @(Get-ChildItem -LiteralPath (Join-Path $Root "data") -Directory -Filter "project_*" -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "orthophotos") })
+$Choice = 1
+if ($Projects.Count -gt 1) {
+    for ($i = 0; $i -lt $Projects.Count; $i++) { Write-Host ("{0}. {1}" -f ($i + 1), $Projects[$i].Name) }
+    $Answer = Read-Host "Type the number of the project to use"
+    if (-not [int]::TryParse($Answer, [ref]$Choice) -or $Choice -lt 1 -or $Choice -gt $Projects.Count) { throw "'$Answer' is not a project number. Nothing was changed." }
+}
+if ($Projects.Count -gt 0) {
+    $OrthophotosPath = Join-Path $Projects[$Choice - 1].FullName "orthophotos"
+} else {
     $OrthophotosPath = Read-Host "Paste the full path to the folder containing task_*.tif files"
 }
 if (-not (Test-Path -LiteralPath $OrthophotosPath -PathType Container)) { throw "Orthophotos folder does not exist. Nothing was changed." }

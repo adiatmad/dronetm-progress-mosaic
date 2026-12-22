@@ -20,11 +20,10 @@ def test_native_updater_launches_gui_not_localhost_streamlit():
     assert '"gui_app.py"' in source[source.index("$Required"):source.index("$PreserveDirs")]
 
 
-def test_streamlit_fallback_does_not_load_whole_mosaic_for_download():
-    source = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert 'open(mosaic_path, "rb")' not in source
-    assert 'data=handle' not in source
-    assert "Open project output folder" in source
+def test_files_required_by_already_installed_launchers_still_exist():
+    # The launcher on a user's computer never updates itself; it rejects a release without these files.
+    for name in ("app.py", "gui_app.py", "mosaic_core.py", "requirements.txt", "run_windows.bat"):
+        assert (ROOT / name).is_file()
 
 
 def test_cog_rebuild_stays_separate_and_has_no_oam_upload():

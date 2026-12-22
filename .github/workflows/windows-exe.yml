@@ -43,7 +43,7 @@ jobs:
       - name: Build single-file executable
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --name DroneTM-Progress-Mosaic --add-data "app.py;." --add-data "gui_app.py;." --add-data "mosaic_core.py;." --collect-all streamlit --collect-all rasterio --collect-all numpy --collect-all pandas --collect-all PIL --collect-all altair --collect-all pydeck --collect-all watchdog --collect-all tornado --collect-all requests --copy-metadata streamlit --copy-metadata rasterio --copy-metadata pandas --copy-metadata numpy --copy-metadata requests --hidden-import mosaic_core desktop_launcher.py
+          pyinstaller --noconfirm --clean --onefile --windowed --name DroneTM-Progress-Mosaic --collect-all rasterio --collect-all numpy --collect-all PIL --collect-all requests --hidden-import gui_app --hidden-import mosaic_core desktop_launcher.py
 
       - name: Verify executable exists
         shell: pwsh
@@ -52,8 +52,8 @@ jobs:
           $item = Get-Item "dist/DroneTM-Progress-Mosaic.exe"
           if ($item.Length -lt 10000000) { throw "Executable is unexpectedly small ($($item.Length) bytes)." }
           Get-FileHash "dist/DroneTM-Progress-Mosaic.exe" -Algorithm SHA256 | Format-List
-          & $item.FullName --self-test
-          if ($LASTEXITCODE -ne 0) { throw "Bundled dependency import self-test failed with exit code $LASTEXITCODE." }
+          $test = Start-Process $item.FullName -ArgumentList "--self-test" -Wait -PassThru  # a windowed exe does not block the shell
+          if ($test.ExitCode -ne 0) { throw "Bundled dependency import self-test failed with exit code $($test.ExitCode)." }
 
       - name: Verify executable is configured for native GUI mode
         shell: pwsh
